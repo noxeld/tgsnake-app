@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Snake Game TMA</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            background-color: var(--tg-theme-bg-color, #212121);
+            color: var(--tg-theme-text-color, #ffffff);
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #game-board {
+            background-color: #000;
+            border: 2px solid var(--tg-theme-button-color, #3390ec);
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        .score-board {
+            font-size: 20px;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            grid-template-rows: 60px 60px;
+            gap: 10px;
+        }
+
+        .btn {
+            background-color: var(--tg-theme-button-color, #3390ec);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border: none;
+            border-radius: 10px;
+            font-size: 24px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation; /* Убирает задержку нажатия на мобильных */
+        }
+
+        .btn:active {
+            opacity: 0.8;
+        }
+
+        /* Расположение кнопок */
+        .up { grid-column: 2; grid-row: 1; }
+        .left { grid-column: 1; grid-row: 2; }
+        .down { grid-column: 2; grid-row: 2; }
+        .right { grid-column: 3; grid-row: 2; }
+
+    </style>
+</head>
+<body>
+
+    <div class="score-board">Счет: <span id="score">0</span></div>
+    <canvas id="game-board" width="300" height="300"></canvas>
+
+    <div class="controls">
+        <button class="btn up" onclick="changeDirection('UP')">▲</button>
+        <button class="btn left" onclick="changeDirection('LEFT')">◀</button>
+        <button class="btn down" onclick="changeDirection('DOWN')">▼</button>
+        <button class="btn right" onclick="changeDirection('RIGHT')">▶</button>
+    </div>
+
+    <script>
+        // Инициализация Telegram WebApp
+        const tg = window.Telegram.WebApp;
+        tg.expand(); // Разворачиваем на весь экран
+
+        const canvas = document.getElementById('game-board');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        const box = 15; // Размер одной клетки
+        const rows = canvas.height / box;
+        const cols = canvas.width / box;
+
+        let score = 0;
+        let snake = [{ x: 10 * box, y: 10 * box }];
+        let food = {
+            x: Math.floor(Math.random() * cols) * box,
+            y: Math.floor(Math.random() * rows) * box
+        };
+        
+        let d = ''; // Направление
+        let game;
+
+        // Обработка клавиш (для десктопа)
+        document.addEventListener('keydown', direction);
+
+        function direction(event) {
+            if (event.keyCode == 37 && d != 'RIGHT') d = 'LEFT';
+            else if (event.keyCode == 38 && d != 'DOWN') d = 'UP';
+            else if (event.keyCode == 39 && d != 'LEFT') d = 'RIGHT';
+            else if (event.keyCode == 40 && d != 'UP') d = 'DOWN';
+        }
+
+        // Обработка кнопок (для мобильных)
+        function changeDirection(dir) {
+            if (dir == 'LEFT' && d != 'RIGHT') d = 'LEFT';
+            else if (dir == 'UP' && d != 'DOWN') d = 'UP';
+            else if (dir == 'RIGHT' && d != 'LEFT') d = 'RIGHT';
+            else if (dir == 'DOWN' && d != 'UP') d = 'DOWN';
+        }
+
+        function draw() {
+            // Очистка поля
+            ctx.fillStyle = getComputedStyle(document.body).backgroundColor; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Рисуем змейку
+            for (let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = (i == 0) ? "#3390ec" : "#ffffff"; // Голова синяя, тело белое
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                ctx.strokeStyle = "#000";
+                ctx.strokeRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            // Рисуем еду
+            ctx.fillStyle = "red";
+            ctx.fillRect(food.x, food.y, box, box);
+
+            // Логика движения
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            if (d == 'LEFT') snakeX -= box;
+            if (d == 'UP') snakeY -= box;
+            if (d == 'RIGHT') snakeX += box;
+            if (d == 'DOWN') snakeY += box;
+
+            // Если змейка съела еду
+            if (snakeX == food.x && snakeY == food.y) {
+                score++;
+                scoreElement.innerHTML = score;
+                // Вибрация при поедании (Haptic Feedback)
+                tg.HapticFeedback.impactOccurred('light');
+                
+                food = {
+                    x: Math.floor(Math.random() * cols) * box,
+                    y: Math.floor(Math.random() * rows) * box
+                }
+            } else {
+                snake.pop(); // Удаляем хвост, если не ели
+            }
+
+            let newHead = { x: snakeX, y: snakeY };
+
+            // Проверка на столкновение со стенами или хвостом
+            if (snakeX < 0 || snakeX >= canvas.width || snakeY < 0 || snakeY >= canvas.height || collision(newHead, snake)) {
+                clearInterval(game);
+                tg.HapticFeedback.notificationOccurred('error'); // Вибрация ошибки
+                tg.showPopup({
+                    title: 'Game Over',
+                    message: `Твой счет: ${score}`,
+                    buttons: [{id: 'restart', type: 'default', text: 'Играть снова'}]
+                }, function(btnId) {
+                    if (btnId === 'restart') {
+                        location.reload();
+                    }
+                });
+            }
+
+            snake.unshift(newHead);
+        }
+
+        function collision(head, array) {
+            for (let i = 0; i < array.length; i++) {
+                if (head.x == array[i].x && head.y == array[i].y) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Запуск игры
+        game = setInterval(draw, 100);
+    </script>
+</body>
+</html>
